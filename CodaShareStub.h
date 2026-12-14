@@ -112,6 +112,7 @@ typedef struct { NSUInteger location; NSUInteger length; } NSRange;
 - (NSString *)substringWithRange:(NSRange)range;
 - (BOOL)hasPrefix:(NSString *)prefix;
 - (NSString *)substringFromIndex:(NSUInteger)index;
+- (NSString *)substringToIndex:(NSUInteger)index;
 - (unichar)characterAtIndex:(NSUInteger)index;
 - (NSString *)stringByAddingPercentEncodingWithAllowedCharacters:(NSCharacterSet *)set;
 - (NSString *)stringByReplacingOccurrencesOfString:(NSString *)target withString:(NSString *)replacement;

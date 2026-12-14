@@ -1,6 +1,6 @@
 //
-//  CodaShare.m — Coda 分享图插件 v0.5.6
-//  CodaVer|Share|0.5.6
+//  CodaShare.m — Coda 分享图插件 v0.6.2
+//  CodaVer|Share|0.6.2
 //
 //  背景（对 Coda 0.1.7 源码核对过）：Coda 本身有「分享 / 复制链接」
 //  （播放页更多菜单、歌曲列表长按菜单，分享的是各平台直链），但没有
@@ -41,7 +41,7 @@ double fabs(double);
 void *memset(void *, int, size_t);
 #endif
 
-static NSString *const CodaShareVersionMark = @"CodaVer|Share|0.5.6";
+static NSString *const CodaShareVersionMark = @"CodaVer|Share|0.6.2";
 static const NSInteger CodaShareButtonTag = 0x53483130; // 'SH10'
 static BOOL gShareButtonHiddenForSession = NO;
 
@@ -352,17 +352,25 @@ static void CSNormalizeTrack(NSMutableDictionary *track) {
     NSString *title = [track objectForKey:@"title"];
     NSString *artist = [track objectForKey:@"artist"];
     NSString *album = [track objectForKey:@"album"];
-    if (!title || !artist || !album) return;
-    NSString *prefix = [NSString stringWithFormat:@"%@ · ", album];
-    if ([artist hasPrefix:prefix] && ![title isEqualToString:album]) {
+    if (!title || !artist) return;
+    NSRange sep = [artist rangeOfString:@" · "];
+    if (sep.location == NSNotFound) return;
+    NSString *prefix = [artist substringToIndex:sep.location];
+    NSString *suffix = [artist substringFromIndex:sep.location + sep.length];
+    if ([prefix length] == 0 || [suffix length] == 0) return;
+    // 歌名字段是歌词行、歌手是「原曲名 · 歌手」时还原。原曲名与专辑名
+    // 可能带版本后缀差异（如念想 / 念想（钢琴版）），互为前缀也算命中。
+    // 不再要求与专辑名对上（真机实测专辑名常对不上）；歌手字段呈
+    // 「原曲名 · 歌手」单分隔形状就还原，合作歌手被误伤的概率远低于
+    // 歌词行顶替歌名的概率。
+    if ([suffix rangeOfString:@" · "].location != NSNotFound) return;
+    if (![title isEqualToString:prefix]) {
         if (![track objectForKey:@"lyricHint"]) {
             [track setObject:title forKey:@"lyricHint"];
         }
-        [track setObject:album forKey:@"title"];
-        [track setObject:[artist substringFromIndex:[prefix length]] forKey:@"artist"];
-    } else if ([artist hasPrefix:prefix]) {
-        [track setObject:[artist substringFromIndex:[prefix length]] forKey:@"artist"];
+        [track setObject:prefix forKey:@"title"];
     }
+    [track setObject:suffix forKey:@"artist"];
 }
 
 #pragma mark - 分享图渲染（1080×1350）
@@ -1081,6 +1089,7 @@ static UIWindow *CSKeyWindow(void);
     _status.textColor = [UIColor secondaryLabelColor];
     _status.textAlignment = NSTextAlignmentCenter;
     _status.numberOfLines = 3;
+    _status.text = @"CodaShare v0.6.2";
     [_scroll addSubview:_status];
 
     [self loadTrack];
@@ -1312,6 +1321,8 @@ static UIWindow *CSKeyWindow(void);
 
 - (void)colorTapped:(UIButton *)button {
     _colorIndex = button.tag - 110;
+    // 点色点即切回颜色背景（专辑背景模式下色点原本不生效，像坏了）
+    _bgMode = 0;
     [self saveDefaults];
     [self renderCard];
 }
@@ -1360,22 +1371,42 @@ static UIWindow *CSKeyWindow(void);
     if (!_card) { _status.text = @"先播一首歌再分享。"; return; }
     NSURL *url = [NSURL URLWithString:
         @"instagram-stories://share?source_application=wow.caicai.coda"];
-    if (![[UIApplication sharedApplication] canOpenURL:url]) {
-        _status.text = @"没检测到 Instagram，请用「分享到其他应用」。";
-        return;
-    }
+    // 不用 canOpenURL 预检：Coda 的 Info.plist 没声明 instagram-stories
+    // scheme，预检必然失败（真机实测误报没装）。直接打开，失败再提示。
     NSData *png = UIImagePNGRepresentation(_card);
     if (!png) { _status.text = @"图片生成失败。"; return; }
+    // 快拍背景跟随面板选的背景色：渐变用封面色->深封面色，
+    // 单色上下同色，专辑背景用深封面色
+    UIColor *topColor, *bottomColor;
+    if (_bgMode == 1) {
+        topColor = bottomColor = CSPaletteColor(_cover, 0);
+    } else if (_colorIndex == 4) {
+        topColor = CSPaletteColor(_cover, 1);
+        bottomColor = CSPaletteColor(_cover, 0);
+    } else {
+        topColor = bottomColor = CSPaletteColor(_cover, _colorIndex);
+    }
     NSDictionary *item = [NSDictionary dictionaryWithObjectsAndKeys:
         png, @"com.instagram.sharedSticker.stickerImage",
-        [self hexOfColor:CSPaletteColor(_cover, 1)],
+        [self hexOfColor:topColor],
             @"com.instagram.sharedSticker.backgroundTopColor",
-        [self hexOfColor:CSPaletteColor(_cover, 0)],
+        [self hexOfColor:bottomColor],
             @"com.instagram.sharedSticker.backgroundBottomColor",
         nil];
     [[UIPasteboard generalPasteboard]
         setItems:[NSArray arrayWithObject:item] options:nil];
-    [[UIApplication sharedApplication] openURL:url options:nil completionHandler:nil];
+    __weak CodaShareViewController *weakSelf = self;
+    [[UIApplication sharedApplication] openURL:url options:nil
+        completionHandler:^(BOOL success) {
+            if (success) return;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                CodaShareViewController *strongSelf = weakSelf;
+                if (strongSelf) {
+                    strongSelf->_status.text =
+                        @"打开 Instagram 失败，可能没装或被系统拦截。";
+                }
+            });
+        }];
 }
 
 - (void)shareTapped {
