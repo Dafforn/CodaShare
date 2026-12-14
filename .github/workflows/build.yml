@@ -1,0 +1,13 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: 编译 CodaShare.dylib
+        run: make
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CodaShare
+          path: build/CodaShare.dylib
