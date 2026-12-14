@@ -143,6 +143,7 @@ enum { NSUTF8StringEncoding = 4 };
 
 @interface NSArray : NSObject
 + (id)arrayWithObjects:(id)firstObj, ...;
++ (NSArray *)arrayWithObject:(id)object;
 - (NSUInteger)count;
 - (id)objectAtIndex:(NSUInteger)index;
 - (id)firstObject;
@@ -154,6 +155,7 @@ enum { NSUTF8StringEncoding = 4 };
 @end
 
 @interface NSDictionary : NSObject
++ (NSDictionary *)dictionaryWithObjectsAndKeys:(id)firstObject, ...;
 - (id)objectForKey:(id)aKey;
 @end
 @interface NSMutableDictionary : NSDictionary
@@ -380,6 +382,7 @@ enum { UIViewContentModeScaleToFill = 0, UIViewContentModeScaleAspectFit = 1,
 @interface UIPasteboard : NSObject
 + (UIPasteboard *)generalPasteboard;
 @property (retain) NSString *string;
+- (void)setItems:(NSArray *)items options:(NSDictionary *)options;
 @end
 
 @interface UIPopoverPresentationController : NSObject
@@ -415,6 +418,9 @@ enum { UIViewContentModeScaleToFill = 0, UIViewContentModeScaleAspectFit = 1,
 
 @interface UIApplication : NSObject
 + (id)sharedApplication;
+- (BOOL)canOpenURL:(NSURL *)url;
+- (void)openURL:(NSURL *)url options:(NSDictionary *)options
+    completionHandler:(void (^)(BOOL success))completion;
 @property (readonly) NSSet *connectedScenes;
 @end
 

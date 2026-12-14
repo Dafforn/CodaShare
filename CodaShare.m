@@ -1,6 +1,6 @@
 //
-//  CodaShare.m — Coda 分享图插件 v0.5.5
-//  CodaVer|Share|0.5.5
+//  CodaShare.m — Coda 分享图插件 v0.5.6
+//  CodaVer|Share|0.5.6
 //
 //  背景（对 Coda 0.1.7 源码核对过）：Coda 本身有「分享 / 复制链接」
 //  （播放页更多菜单、歌曲列表长按菜单，分享的是各平台直链），但没有
@@ -41,7 +41,7 @@ double fabs(double);
 void *memset(void *, int, size_t);
 #endif
 
-static NSString *const CodaShareVersionMark = @"CodaVer|Share|0.5.5";
+static NSString *const CodaShareVersionMark = @"CodaVer|Share|0.5.6";
 static const NSInteger CodaShareButtonTag = 0x53483130; // 'SH10'
 static BOOL gShareButtonHiddenForSession = NO;
 
@@ -1069,6 +1069,7 @@ static UIWindow *CSKeyWindow(void);
         [_toolButtons addObject:tool];
     }
     [self makeButton:@"分享到其他应用" primary:YES action:@selector(shareTapped)].tag = 200;
+    [self makeButton:@"分享到 Instagram 快拍" primary:NO action:@selector(storyTapped)].tag = 206;
     [self makeButton:@"复制直链" primary:NO action:@selector(copyLinkTapped)].tag = 201;
     [self makeButton:@"保存图片" primary:NO action:@selector(saveTapped)].tag = 202;
     [self makeButton:@"复制文案" primary:NO action:@selector(copyTextTapped)].tag = 203;
@@ -1262,6 +1263,8 @@ static UIWindow *CSKeyWindow(void);
     UIView *share = [_scroll viewWithTag:200];
     share.frame = CGRectMake(x, y, contentW, 52);
     y += 64;
+    [_scroll viewWithTag:206].frame = CGRectMake(x, y, contentW, 48);
+    y += 60;
     CGFloat halfW = (contentW - 12) / 2;
     [_scroll viewWithTag:201].frame = CGRectMake(x, y, halfW, 48);
     [_scroll viewWithTag:202].frame = CGRectMake(x + halfW + 12, y, halfW, 48);
@@ -1342,6 +1345,37 @@ static UIWindow *CSKeyWindow(void);
 
 - (void)doneEditingTapped {
     [_lyricEditor resignFirstResponder];
+}
+
+- (NSString *)hexOfColor:(UIColor *)color {
+    CGFloat r, g, b;
+    CSColorComponents(color, &r, &g, &b);
+    return [NSString stringWithFormat:@"#%02X%02X%02X",
+            (int)(r * 255), (int)(g * 255), (int)(b * 255)];
+}
+
+// Instagram 快拍贴纸通道：透明圆角原样保留，背景渐变由快拍渲染，
+// 效果与主流音乐应用分享到快拍一致（普通分享面板会被压成黑角）。
+- (void)storyTapped {
+    if (!_card) { _status.text = @"先播一首歌再分享。"; return; }
+    NSURL *url = [NSURL URLWithString:
+        @"instagram-stories://share?source_application=wow.caicai.coda"];
+    if (![[UIApplication sharedApplication] canOpenURL:url]) {
+        _status.text = @"没检测到 Instagram，请用「分享到其他应用」。";
+        return;
+    }
+    NSData *png = UIImagePNGRepresentation(_card);
+    if (!png) { _status.text = @"图片生成失败。"; return; }
+    NSDictionary *item = [NSDictionary dictionaryWithObjectsAndKeys:
+        png, @"com.instagram.sharedSticker.stickerImage",
+        [self hexOfColor:CSPaletteColor(_cover, 1)],
+            @"com.instagram.sharedSticker.backgroundTopColor",
+        [self hexOfColor:CSPaletteColor(_cover, 0)],
+            @"com.instagram.sharedSticker.backgroundBottomColor",
+        nil];
+    [[UIPasteboard generalPasteboard]
+        setItems:[NSArray arrayWithObject:item] options:nil];
+    [[UIApplication sharedApplication] openURL:url options:nil completionHandler:nil];
 }
 
 - (void)shareTapped {
