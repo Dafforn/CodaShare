@@ -1,6 +1,6 @@
 //
-//  CodaShare.m — Coda 分享图插件 v0.5.4
-//  CodaVer|Share|0.5.4
+//  CodaShare.m — Coda 分享图插件 v0.5.5
+//  CodaVer|Share|0.5.5
 //
 //  背景（对 Coda 0.1.7 源码核对过）：Coda 本身有「分享 / 复制链接」
 //  （播放页更多菜单、歌曲列表长按菜单，分享的是各平台直链），但没有
@@ -20,7 +20,7 @@
 //  找不到就只分享图 + 文案，不编造链接。
 //
 //  入口：悬浮「分享」按钮（可拖动、记位置），点开预览面板：
-//  三种卡面（经典 / 纸面 / 唱片，经典为 Spotify 式大封面排版），卡面带专辑图与直链二维码；
+//  三种卡面（经典 / 纸面 / 唱片，经典为大封面排版），卡面带专辑图与直链二维码；
 //  可分享图+链接、复制直链、复制文案、保存图片。
 //
 
@@ -41,7 +41,7 @@ double fabs(double);
 void *memset(void *, int, size_t);
 #endif
 
-static NSString *const CodaShareVersionMark = @"CodaVer|Share|0.5.4";
+static NSString *const CodaShareVersionMark = @"CodaVer|Share|0.5.5";
 static const NSInteger CodaShareButtonTag = 0x53483130; // 'SH10'
 static BOOL gShareButtonHiddenForSession = NO;
 
@@ -453,7 +453,7 @@ static UIColor *CSAverageColor(UIImage *image) {
 
 
 // 卡面底部一行：左 CODA 字标 + 平台，右二维码 + 扫码听歌。
-// 封面色板：0 深封面色 / 1 封面色 / 2 黑色 / 3 浅封面色（Spotify 式色点）
+// 封面色板：0 深封面色 / 1 封面色 / 2 黑色 / 3 浅封面色（封面匹配色点）
 static void CSColorComponents(UIColor *color, CGFloat *r, CGFloat *g, CGFloat *b) {
     *r = 0.16; *g = 0.16; *b = 0.20;
     if (color) [color getRed:r green:g blue:b alpha:NULL];
@@ -503,7 +503,7 @@ static UIFont *CSRoundedBold(CGFloat size) {
 }
 
 static void CSDrawLogo(CGFloat x, CGFloat y, BOOL darkText) {
-    // 照 Spotify 标：圆圈打底，音符图标压在圆里，旁边圆润字体字样
+    // 圆圈打底，音符图标压在圆里，旁边圆润字体字样
     UIColor *circle = darkText ? CSColor(16, 16, 20, 1) : CSColor(255, 255, 255, 1);
     [circle setFill];
     [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(x, y - 3, 56, 56)] fill];
@@ -528,14 +528,36 @@ static void CSDrawQRBox(NSString *link, CGFloat rightX, CGFloat centerY) {
     CGContextRestoreGState(ctx);
 }
 
-// mode: 0 歌曲卡 / 1 歌词卡（Spotify 分享式）；colorIndex 见色板；
+// mode: 0 歌曲卡 / 1 歌词卡（歌曲/歌词双卡面）；colorIndex 见色板；
 // showQR 控制二维码是否上卡；lyricText 仅歌词卡用。
 static UIImage *CSRenderCard(NSDictionary *track, UIImage *cover, NSInteger mode,
                              NSInteger colorIndex, BOOL showQR, NSString *lyricText,
-                             NSInteger bgMode, NSInteger textStyle) {
+                             NSInteger bgMode, NSInteger textStyle, BOOL backdrop) {
     CGFloat cardH = mode == 1 ? 1120 : CSCardH;
-    // 圆角外透明；保存走 PNG 数据进照片库，不会被压成白底
-    UIGraphicsBeginImageContextWithOptions(CGSizeMake(CSCardW, cardH), NO, 1.0);
+    // backdrop=YES（分享到其他应用）：整图不透明，卡面内收浮在同色渐变
+    // 背景上，圆角外是背景色——对方应用把透明压成黑角也无从下手。
+    // backdrop=NO（预览/保存到照片）：圆角外真透明。
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(CSCardW, cardH), backdrop, 1.0);
+    if (backdrop) {
+        UIColor *top = CSPaletteColor(cover, 1);
+        UIColor *bottom = CSPaletteColor(cover, 0);
+        CGFloat tr, tg, tb, br, bgc, bb;
+        CSColorComponents(top, &tr, &tg, &tb);
+        CSColorComponents(bottom, &br, &bgc, &bb);
+        NSInteger strips = 160;
+        for (NSInteger i = 0; i < strips; i++) {
+            CGFloat t = (CGFloat)i / (strips - 1);
+            [[UIColor colorWithRed:tr + (br - tr) * t
+                             green:tg + (bgc - tg) * t
+                              blue:tb + (bb - tb) * t alpha:1] setFill];
+            UIRectFill(CGRectMake(0, cardH * i / strips, CSCardW, cardH / strips + 1));
+        }
+        CGContextRef ctx = UIGraphicsGetCurrentContext();
+        CGFloat inset = 36;
+        CGContextTranslateCTM(ctx, inset, inset);
+        CGFloat scale = (CSCardW - inset * 2) / CSCardW;
+        CGContextScaleCTM(ctx, scale, scale);
+    }
     [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, CSCardW, cardH)
                                 cornerRadius:48] addClip];
     NSString *title = [track objectForKey:@"title"] ?: @"未知歌曲";
@@ -994,7 +1016,7 @@ static UIWindow *CSKeyWindow(void);
     _preview.backgroundColor = CSColor(127, 127, 140, 0.14);
     [_scroll addSubview:_preview];
 
-    // 歌曲 / 歌词 分段（Spotify 式）
+    // 歌曲 / 歌词 分段
     NSArray *modes = [NSArray arrayWithObjects:@"歌曲", @"歌词", nil];
     for (NSUInteger i = 0; i < [modes count]; i++) {
         UIButton *chip = [UIButton buttonWithType:UIButtonTypeCustom];
@@ -1153,7 +1175,7 @@ static UIWindow *CSKeyWindow(void);
 
 - (void)renderCard {
     if (!_track) { [self refreshControls]; return; }
-    _card = CSRenderCard(_track, _cover, _mode, _colorIndex, _showQR, _lyricText, _bgMode, _textStyle);
+    _card = CSRenderCard(_track, _cover, _mode, _colorIndex, _showQR, _lyricText, _bgMode, _textStyle, NO);
     _preview.image = _card;
     [self refreshControls];
     [self.view setNeedsLayout];
@@ -1326,7 +1348,9 @@ static UIWindow *CSKeyWindow(void);
     if (!_card) { _status.text = @"先播一首歌再分享。"; return; }
     [_lyricEditor resignFirstResponder];
     NSMutableArray *items = [NSMutableArray array];
-    NSData *png = UIImagePNGRepresentation(_card);
+    UIImage *shareCard = CSRenderCard(_track, _cover, _mode, _colorIndex,
+                                      _showQR, _lyricText, _bgMode, _textStyle, YES);
+    NSData *png = UIImagePNGRepresentation(shareCard ?: _card);
     [items addObject:png ?: (id)_card];
     [items addObject:[self shareText]];
     UIActivityViewController *activity =

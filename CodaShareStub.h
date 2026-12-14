@@ -45,6 +45,8 @@ typedef struct CGContext *CGContextRef;
 typedef struct CGImage *CGImageRef;
 typedef struct CGColorSpace *CGColorSpaceRef;
 void CGContextSaveGState(CGContextRef c);
+void CGContextTranslateCTM(CGContextRef c, CGFloat tx, CGFloat ty);
+void CGContextScaleCTM(CGContextRef c, CGFloat sx, CGFloat sy);
 void CGContextRestoreGState(CGContextRef c);
 void CGContextSetShadowWithColor(CGContextRef c, CGSize offset, CGFloat blur, CGColorRef color);
 void CGContextSetInterpolationQuality(CGContextRef c, int quality);
